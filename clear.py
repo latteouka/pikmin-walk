@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --quiet
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pymobiledevice3>=4.14"]
+# dependencies = ["pymobiledevice3>=4.14", "websockets"]
 # ///
 """
 Clear any simulated location on the connected iPhone/iPad (both iOS 16
@@ -183,6 +183,36 @@ async def _clear_via_legacy(udid: str | None, home: tuple[float, float] | None) 
         await lockdown.close()
 
 
+async def _clear_via_server(port: int) -> bool | None:
+    """Clear through a running pikmin server on `port`.
+
+    The server holds the device's DVT session; clearing through it keeps its
+    state consistent. Returns None when no server is listening (caller falls
+    back to talking to the device directly).
+    """
+    import json
+    import websockets
+
+    try:
+        ws = await asyncio.wait_for(websockets.connect(f"ws://127.0.0.1:{port}/ws"), 3)
+    except Exception:
+        return None
+    async with ws:
+        hello = json.loads(await asyncio.wait_for(ws.recv(), 30))
+        dev = hello.get("device") or {}
+        print(f"device: {dev.get('product', '?')} (via server :{port})")
+        await ws.send(json.dumps({"type": "clear"}))
+        for _ in range(10):
+            msg = json.loads(await asyncio.wait_for(ws.recv(), 40))
+            if msg.get("type") == "cleared":
+                print("✓ cleared — device is back on real GPS")
+                return True
+            if msg.get("type") == "error":
+                print(f"server clear failed: {msg.get('message')}")
+                return False
+    return False
+
+
 def _parse_home(value: str) -> tuple[float, float]:
     parts = value.split(",")
     if len(parts) != 2:
@@ -195,7 +225,16 @@ async def main() -> None:
     parser.add_argument("--udid", help="Target device UDID")
     parser.add_argument("--home", type=_parse_home,
                         help="Teleport here before clearing (LAT,LON) — fixes timezone stuck issue")
+    parser.add_argument("--port", type=int,
+                        help="If a pikmin server is listening here, clear through it")
     args = parser.parse_args()
+
+    if args.port and not args.home:
+        result = await _clear_via_server(args.port)
+        if result:
+            return
+        if result is False:
+            raise SystemExit(1)
 
     # A tunnel that died (e.g. USB unplugged) can stay listed in tunneld for
     # minutes; connecting to it hangs forever. Bound the DVT attempt so

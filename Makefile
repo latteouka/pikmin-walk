@@ -1,5 +1,5 @@
 .PHONY: install setup-sudo remove-sudo start stop restart status tunnel \
-        kill-tunnel clear clear-ipad clear-iphone clear-iphone2 clear-iphone3 logs help \
+        kill-tunnel clear clear-ipad clear-iphone clear-iphone2 clear-iphone3 clear-all logs help \
         start-ipad start-iphone start-iphone2 stop-ipad stop-iphone stop-iphone2 \
         start-iphone3 stop-iphone3 restart-iphone3 mount-iphone3-ddi \
         restart-ipad restart-iphone restart-iphone2 mount-iphone-ddi mount-iphone2-ddi \
@@ -314,16 +314,22 @@ clear: ## Clear simulated location on first connected device
 	@cd $(dir $(abspath $(lastword $(MAKEFILE_LIST)))) && uv run clear.py $(HOME_FLAG)
 
 clear-ipad: tunnel ## Clear simulated location on iPad
-	@cd $(dir $(abspath $(lastword $(MAKEFILE_LIST)))) && uv run clear.py $(IPAD_UDID_FLAG) $(HOME_FLAG)
+	@cd $(dir $(abspath $(lastword $(MAKEFILE_LIST)))) && uv run clear.py $(IPAD_UDID_FLAG) --port $(IPAD_PORT) $(HOME_FLAG)
 
 clear-iphone: tunnel ## Clear simulated location on iPhone
-	@cd $(dir $(abspath $(lastword $(MAKEFILE_LIST)))) && uv run clear.py $(IPHONE_UDID_FLAG) $(HOME_FLAG)
+	@cd $(dir $(abspath $(lastword $(MAKEFILE_LIST)))) && uv run clear.py $(IPHONE_UDID_FLAG) --port $(IPHONE_PORT) $(HOME_FLAG)
 
 clear-iphone2: tunnel ## Clear simulated location on iPhone-2
-	@cd $(dir $(abspath $(lastword $(MAKEFILE_LIST)))) && uv run clear.py $(IPHONE2_UDID_FLAG) $(HOME_FLAG)
+	@cd $(dir $(abspath $(lastword $(MAKEFILE_LIST)))) && uv run clear.py $(IPHONE2_UDID_FLAG) --port $(IPHONE2_PORT) $(HOME_FLAG)
 
 clear-iphone3: tunnel ## Clear simulated location on iPhone-3
-	@cd $(dir $(abspath $(lastword $(MAKEFILE_LIST)))) && uv run clear.py $(IPHONE3_UDID_FLAG) $(HOME_FLAG)
+	@cd $(dir $(abspath $(lastword $(MAKEFILE_LIST)))) && uv run clear.py $(IPHONE3_UDID_FLAG) --port $(IPHONE3_PORT) $(HOME_FLAG)
+
+clear-all: ## Clear simulated location on every configured device
+	-@[ -n "$(IPAD_UDID)" ] && echo "== iPad ==" && $(MAKE) --no-print-directory clear-ipad || true
+	-@[ -n "$(IPHONE_UDID)" ] && echo "== iPhone ==" && $(MAKE) --no-print-directory clear-iphone || true
+	-@[ -n "$(IPHONE2_UDID)" ] && echo "== iPhone-2 ==" && $(MAKE) --no-print-directory clear-iphone2 || true
+	-@[ -n "$(IPHONE3_UDID)" ] && echo "== iPhone-3 ==" && $(MAKE) --no-print-directory clear-iphone3 || true
 
 logs: ## Tail all logs
 	@tail -f /tmp/pikmin-server.log /tmp/pikmin-ipad.log /tmp/pikmin-iphone.log /tmp/pikmin-iphone2.log /tmp/pikmin-iphone3.log /tmp/pikmin-tunneld.log 2>/dev/null
